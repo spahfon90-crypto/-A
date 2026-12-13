@@ -13,16 +13,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Find and extract the Android project ZIP
+      - name: Find and extract project ZIP
         shell: bash
         run: |
-          ZIP_FILE="$(find . -maxdepth 1 -type f -name 'رحلة_النور_حزمة_واحدة.zip' -print -quit)"
+          ZIP_FILE="$(find . -type f -iname '*.zip' -not -path './.git/*' | head -n 1)"
           if [ -z "$ZIP_FILE" ]; then
-            echo "لم يتم العثور على ملف رحلة_النور_حزمة_واحدة.zip في جذر المستودع."
+            echo "لم يتم العثور على أي ملف ZIP داخل المستودع."
+            echo "ارفع حزمة مشروع رحلة النور إلى المستودع ثم أعد التشغيل."
             exit 1
           fi
+          echo "سيتم فك ضغط: $ZIP_FILE"
           mkdir -p extracted_project
           unzip -q "$ZIP_FILE" -d extracted_project
+
+          if [ ! -f extracted_project/settings.gradle ] && [ ! -f extracted_project/settings.gradle.kts ]; then
+            echo "لم يتم العثور على settings.gradle في جذر الحزمة بعد فك الضغط."
+            echo "محتويات الحزمة:"
+            find extracted_project -maxdepth 3 -type f | head -n 80
+            exit 1
+          fi
+
           cp -a extracted_project/. .
           rm -rf extracted_project
 
