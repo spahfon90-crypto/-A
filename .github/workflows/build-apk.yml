@@ -8,6 +8,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Checkout repository
@@ -19,21 +22,18 @@ jobs:
           ZIP_FILE="$(find . -type f -iname '*.zip' -not -path './.git/*' | head -n 1)"
           if [ -z "$ZIP_FILE" ]; then
             echo "لم يتم العثور على أي ملف ZIP داخل المستودع."
-            echo "ارفع حزمة مشروع رحلة النور إلى المستودع ثم أعد التشغيل."
             exit 1
           fi
           echo "سيتم فك ضغط: $ZIP_FILE"
           mkdir -p extracted_project
           unzip -q "$ZIP_FILE" -d extracted_project
-
-          if [ ! -f extracted_project/settings.gradle ] && [ ! -f extracted_project/settings.gradle.kts ]; then
-            echo "لم يتم العثور على settings.gradle في جذر الحزمة بعد فك الضغط."
-            echo "محتويات الحزمة:"
-            find extracted_project -maxdepth 3 -type f | head -n 80
+          PROJECT_DIR="$(find extracted_project -type f \( -name settings.gradle -o -name settings.gradle.kts \) -printf '%h\n' | head -n 1)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "لم يتم العثور على settings.gradle داخل ملف ZIP."
+            find extracted_project -maxdepth 4 -type f | head -n 100
             exit 1
           fi
-
-          cp -a extracted_project/. .
+          cp -a "$PROJECT_DIR"/. .
           rm -rf extracted_project
 
       - name: Set up Java 17
@@ -42,8 +42,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install required Android SDK packages
+        shell: bash
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "لم يتم العثور على sdkmanager داخل Android SDK."
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
